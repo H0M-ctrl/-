@@ -315,6 +315,9 @@ export function BottleStage3D({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const isCompactDevice =
+      window.matchMedia('(max-width: 768px)').matches ||
+      (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#07070b');
@@ -334,7 +337,12 @@ export function BottleStage3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    // A capped DPR prevents a 2x/3x mobile canvas from multiplying fill-rate
+    // cost, while retaining the sharper setting on desktop GPUs.
+    const pixelRatio = isSoftwareGl
+      ? 1
+      : Math.min(window.devicePixelRatio, isCompactDevice ? 1.25 : 2);
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -352,8 +360,9 @@ export function BottleStage3D({
     const keyLight = new THREE.DirectionalLight('#fff5eb', 2.4);
     keyLight.position.set(4.5, 9, 4.5);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    const shadowMapSize = isCompactDevice ? 512 : 1024;
+    keyLight.shadow.mapSize.width = shadowMapSize;
+    keyLight.shadow.mapSize.height = shadowMapSize;
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 22;
     keyLight.shadow.camera.left = -5;
