@@ -109,7 +109,7 @@ export class VoiceClient {
     await this.refreshDevices();
 
     try {
-      const res = await fetch('/api/livekit/token', {
+      const res = await fetch('https://h0m-spin-truth-server.noconfig.online/api/livekit/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
