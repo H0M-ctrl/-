@@ -120,7 +120,7 @@ export default function App() {
 
   // Persistent Socket.IO connection with automatic room reconnection
   useEffect(() => {
-    const socket = io({
+    const socket = io('https://h0m-spin-truth-server.noconfig.online', {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
