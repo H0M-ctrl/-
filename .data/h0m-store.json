@@ -1,0 +1,19 @@
+{
+  "customQuestionsByRoom": {
+    "JFBPFG": [],
+    "E448X4": [],
+    "BX5THW": [],
+    "D69C5P": [
+      {
+        "id": "custom-13f78e1d",
+        "category": "friends",
+        "type": "truth",
+        "textAr": "إيه أكتر أكلة مصرية بتعشقها؟",
+        "textEn": "إيه أكتر أكلة مصرية بتعشقها؟",
+        "isCustom": true,
+        "addedBy": "أحمد"
+      }
+    ],
+    "JF6QLE": []
+  }
+}

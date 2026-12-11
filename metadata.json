@@ -1,0 +1,6 @@
+{
+  "name": "H0M SPIN & TRUTH",
+  "description": "لعبة صراحة أونلاين متعددة اللاعبين مع زجاجة ثلاثية الأبعاد واقعية ومحادثة صوتية مباشرة بتطوير H0M.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
