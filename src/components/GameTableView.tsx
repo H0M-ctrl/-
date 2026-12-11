@@ -238,7 +238,10 @@ export function GameTableView({
       </div>
 
       {/* Unified Bottom Dock: Question Display, Spin & Game Controls, Live Voice Bar */}
-      <footer className="pointer-events-auto mx-auto w-full max-w-4xl px-3 pb-3 sm:px-6 sm:pb-5">
+      <footer
+        data-testid="game-bottom-dock"
+        className="game-bottom-dock relative z-20 pointer-events-auto mx-auto w-full max-w-4xl px-3 pb-3 sm:px-6 sm:pb-5"
+      >
         <div className="rounded-3xl border border-white/12 bg-[#0b0c15]/95 p-3.5 shadow-2xl sm:p-4">
           {error && (
             <div
@@ -251,7 +254,10 @@ export function GameTableView({
 
           {/* Question / Selection Panel */}
           {showResult && room.currentQuestion ? (
-            <div className="mb-3 rounded-2xl border border-white/10 bg-[#121423] p-3.5">
+            <div
+              data-testid="question-panel"
+              className="question-panel mb-3 rounded-2xl border border-white/10 bg-[#121423] p-3.5"
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 font-bold">
                   <span className="text-violet-300">{questioner?.name}</span>
@@ -273,16 +279,17 @@ export function GameTableView({
 
               <p
                 data-testid="active-question-text"
-                className="text-base font-extrabold leading-relaxed text-white sm:text-lg"
+                className="question-text break-words text-base font-extrabold leading-relaxed text-white sm:text-lg"
               >
                 {lang === 'ar' ? room.currentQuestion.textAr : room.currentQuestion.textEn}
               </p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div data-testid="question-actions" className="question-actions mt-3 flex flex-wrap items-center gap-2">
                 {canModifyQuestion && (
                   <>
                     <button
                       type="button"
+                      data-testid="change-question-btn"
                       onClick={onChangeQuestion}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
                     >
@@ -291,6 +298,7 @@ export function GameTableView({
                     </button>
                     <button
                       type="button"
+                      data-testid="skip-question-btn"
                       onClick={onChangeQuestion}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
                     >
@@ -303,6 +311,7 @@ export function GameTableView({
                 {canSpin && (
                   <button
                     type="button"
+                    data-testid="spin-again-btn"
                     onClick={onSpin}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-500"
                   >
@@ -315,6 +324,7 @@ export function GameTableView({
                   <>
                     <button
                       type="button"
+                      data-testid="next-round-btn"
                       onClick={onNextRound}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
                     >
@@ -322,6 +332,7 @@ export function GameTableView({
                     </button>
                     <button
                       type="button"
+                      data-testid="return-to-chat-btn"
                       onClick={() => onSetVoiceMode('open')}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
                     >
@@ -351,7 +362,7 @@ export function GameTableView({
           )}
 
           {/* Voice Bar & Owner Voice Mode Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+          <div data-testid="voice-controls" className="voice-controls flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
