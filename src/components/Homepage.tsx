@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Globe, Play, PlusCircle, Settings, Users } from 'lucide-react';
+import { ExternalLink, Globe, Play, PlusCircle, Settings, Users } from 'lucide-react';
 import type { LanguageCode } from '../../shared/types';
 import { getTranslations } from '../i18n/translations';
 
@@ -152,6 +152,16 @@ export function Homepage({
               <span>{t.joinRoom}</span>
             </button>
           </div>
+
+          <a
+            href="https://h0m12.github.io/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-cyan-400/30 bg-cyan-400/10 px-5 py-3 text-sm font-bold text-cyan-100 transition-colors hover:border-cyan-300/60 hover:bg-cyan-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+          >
+            <ExternalLink className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+            <span>{lang === 'ar' ? 'التواصل مع المطور' : 'Contact the developer'}</span>
+          </a>
 
           {/* Concise 3-step instructions */}
           <div className="mt-6 border-t border-white/10 pt-5">
