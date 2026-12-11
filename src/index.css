@@ -36,6 +36,79 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep the bottom dock usable when the viewport is short or the question is long. */
+.game-bottom-dock {
+  min-height: 0;
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.question-panel {
+  min-width: 0;
+}
+
+.question-text {
+  max-height: min(30dvh, 12rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 0.35rem;
+  scrollbar-gutter: stable;
+}
+
+.question-actions > button {
+  min-width: min(10rem, 100%);
+}
+
+@media (max-width: 480px) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 4rem);
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .question-text {
+    max-height: min(27dvh, 9rem);
+  }
+
+  .question-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .question-actions > button {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+
+  .voice-controls {
+    align-items: stretch;
+  }
+}
+
+@media (max-height: 600px) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 3.5rem);
+  }
+
+  .question-text {
+    max-height: 7rem;
+  }
+}
+
+@media (max-width: 480px) and (orientation: landscape) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 2.75rem);
+    padding-top: 0.25rem;
+  }
+
+  .question-text {
+    max-height: 5.5rem;
+  }
+}
+
 /* Custom thin dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

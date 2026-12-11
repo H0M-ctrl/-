@@ -84,8 +84,6 @@ export default function App() {
   });
 
   const socketRef = useRef<Socket | null>(null);
-  const roomRef = useRef<RoomState | null>(null);
-  roomRef.current = room;
 
   // Keep HTML dir & lang synced with user language selection
   useEffect(() => {
@@ -120,7 +118,7 @@ export default function App() {
 
   // Persistent Socket.IO connection with automatic room reconnection
   useEffect(() => {
-    const socket = io('https://h0m-spin-truth-server.noconfig.online', {
+    const socket = io(import.meta.env.VITE_BACKEND_URL || 'https://h0m-spin-truth-server.noconfig.online', {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -134,7 +132,9 @@ export default function App() {
       const storedName = localStorage.getItem('h0m_player_name') || '';
       const storedAvatar = (localStorage.getItem('h0m_player_avatar') as AvatarId) || 'crown';
 
-      if (storedRoom && storedToken && !roomRef.current) {
+      // Socket.IO reconnects with a new socket ID: it must rejoin the room on
+      // the server even when the previous room is still visible in React.
+      if (storedRoom && storedToken) {
         socket.emit(
           'room:join',
           {
@@ -157,6 +157,10 @@ export default function App() {
             } else {
               sessionStorage.removeItem('h0m_room_code');
               sessionStorage.removeItem('h0m_reconnect_token');
+              voiceClient.disconnect();
+              setRoom(null);
+              setPlayerId(null);
+              setView('home');
             }
           },
         );
