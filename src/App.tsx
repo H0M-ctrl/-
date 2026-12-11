@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { canPlayerSpeak, normalizeRoomCode } from '../shared/bottleMath';
 import type {
@@ -11,7 +11,6 @@ import type {
   RoomState,
   VoiceMode,
 } from '../shared/types';
-import { BottleStage3D } from './components/BottleStage3D';
 import { CreateRoomView } from './components/CreateRoomView';
 import { GameTableView } from './components/GameTableView';
 import { Homepage } from './components/Homepage';
@@ -23,6 +22,10 @@ import { soundFx } from './utils/soundFx';
 import { voiceClient, type VoiceStatus } from './utils/voiceClient';
 
 type ScreenView = 'home' | 'create' | 'join' | 'lobby' | 'game';
+
+const BottleStage3D = lazy(() =>
+  import('./components/BottleStage3D').then(({ BottleStage3D: Stage }) => ({ default: Stage })),
+);
 
 const EMPTY_SPIN = {
   spinId: '',
@@ -66,6 +69,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [is3DReady, setIs3DReady] = useState(false);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [soundVolume, setSoundVolume] = useState(0.65);
@@ -84,6 +88,18 @@ export default function App() {
   });
 
   const socketRef = useRef<Socket | null>(null);
+
+  // Keep the initial UI responsive: ThreeJS and the 3D scene are fetched after
+  // the first paint, while the game remains fully usable during the handoff.
+  useEffect(() => {
+    const start3D = () => setIs3DReady(true);
+    if ('requestIdleCallback' in window) {
+      const idleId = window.requestIdleCallback(start3D, { timeout: 1200 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timeoutId = setTimeout(start3D, 0);
+    return () => clearTimeout(timeoutId);
+  }, []);
 
   // Keep HTML dir & lang synced with user language selection
   useEffect(() => {
@@ -352,13 +368,17 @@ export default function App() {
   return (
     <div className="relative min-h-dvh w-full overflow-hidden bg-[#07070b]">
       {/* Persistent 3D Glass Bottle & Table Stage */}
-      <BottleStage3D
-        mode={view === 'game' ? 'game' : 'title'}
-        spin={room?.spin ?? EMPTY_SPIN}
-        players={room?.players ?? []}
-        onTickSound={handleSpinTick}
-        onSpinVisualComplete={handleSpinVisualComplete}
-      />
+      {is3DReady && (
+        <Suspense fallback={null}>
+          <BottleStage3D
+            mode={view === 'game' ? 'game' : 'title'}
+            spin={room?.spin ?? EMPTY_SPIN}
+            players={room?.players ?? []}
+            onTickSound={handleSpinTick}
+            onSpinVisualComplete={handleSpinVisualComplete}
+          />
+        </Suspense>
+      )}
 
       {view === 'home' && (
         <Homepage
