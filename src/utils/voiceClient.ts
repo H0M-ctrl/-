@@ -33,6 +33,20 @@ export class VoiceClient {
   private peers = new Map<string, RTCPeerConnection>();
   private remoteAudios = new Map<string, HTMLAudioElement>();
   private peerVolumes = new Map<string, number>();
+  private pendingIce = new Map<string, RTCIceCandidateInit[]>();
+  private makingOffer = new Map<string, boolean>();
+  private ignoreOffer = new Map<string, boolean>();
+  private reconnectTimers = new Map<string, number>();
+  private meshSocket: Socket | null = null;
+  private meshPeerReadyHandler: ((payload: { fromPlayerId: string }) => void) | null = null;
+  private meshHandlers: {
+    ready: () => void;
+    signal: (msg: { fromPlayerId: string; targetPlayerId: string; signalType: 'offer' | 'answer' | 'ice'; data: unknown }) => void;
+    connect: () => void;
+    disconnect: () => void;
+  } | null = null;
+  private autoplayRetryHandler: (() => void) | null = null;
+  private autoplayPending = new Set<HTMLAudioElement>();
 
   private audioCtx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
@@ -97,6 +111,15 @@ export class VoiceClient {
     playerId: string;
     reconnectToken: string;
   }): Promise<void> {
+    // Rejoining the same server-side room should not stop an active microphone.
+    // App calls this only after room:join has been acknowledged on the new socket.
+    if (this.socket === params.socket && this.roomCode === params.roomCode &&
+        this.playerId === params.playerId && this.status.mode === 'webrtc-mesh') {
+      this.resetMeshPeers();
+      this.connectWebRTCMesh();
+      this.socket.emit('voice:mic-state', { micEnabled: this.status.micEnabled, isSpeaking: false, audioLevel: 0 });
+      return;
+    }
     this.disconnect();
     this.socket = params.socket;
     this.roomCode = params.roomCode;
@@ -109,7 +132,8 @@ export class VoiceClient {
     await this.refreshDevices();
 
     try {
-      const res = await fetch('https://h0m-spin-truth-server.noconfig.online/api/livekit/token', {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://h0m-spin-truth-server.noconfig.online';
+      const res = await fetch(`${backendUrl.replace(/\/$/, '')}/api/livekit/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -175,121 +199,139 @@ export class VoiceClient {
     if (!this.socket) return;
     this.status.mode = 'webrtc-mesh';
     this.emitStatus();
+    this.removeMeshSocketHandlers();
+    const socket = this.socket;
+    const signal = (msg: { fromPlayerId: string; targetPlayerId: string; signalType: 'offer' | 'answer' | 'ice'; data: unknown }) => {
+      if (msg.targetPlayerId === this.playerId) void this.handleWebRTCSignal(msg.fromPlayerId, msg.signalType, msg.data);
+    };
+    const onReady = ({ fromPlayerId }: { fromPlayerId: string }) => {
+      // The server broadcasts ready only to existing peers, never back to its
+      // sender, so every recipient must initiate regardless of UUID ordering.
+      if (fromPlayerId && fromPlayerId !== this.playerId) void this.createOfferForPeer(fromPlayerId);
+    };
+    const announce = () => socket.emit('webrtc:ready');
+    const onConnect = () => { this.resetMeshPeers(); announce(); };
+    const onDisconnect = () => this.resetMeshPeers();
+    this.meshHandlers = { ready: announce, signal, connect: onConnect, disconnect: onDisconnect };
+    this.meshSocket = socket;
+    this.meshPeerReadyHandler = onReady;
+    socket.on('webrtc:peer-ready', onReady);
+    socket.on('webrtc:signal', signal);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    this.installAutoplayRetry();
+    announce();
+  }
 
-    this.socket.off('webrtc:peer-ready');
-    this.socket.off('webrtc:signal');
+  private removeMeshSocketHandlers(): void {
+    if (!this.meshSocket || !this.meshHandlers) return;
+    if (this.meshPeerReadyHandler) this.meshSocket.off('webrtc:peer-ready', this.meshPeerReadyHandler);
+    this.meshPeerReadyHandler = null;
+    this.meshSocket.off('webrtc:signal', this.meshHandlers.signal);
+    this.meshSocket.off('connect', this.meshHandlers.connect);
+    this.meshSocket.off('disconnect', this.meshHandlers.disconnect);
+    this.meshSocket = null;
+    this.meshHandlers = null;
+  }
 
-    this.socket.on('webrtc:peer-ready', ({ fromPlayerId }: { fromPlayerId: string }) => {
-      if (!fromPlayerId || fromPlayerId === this.playerId) return;
-      if (this.playerId < fromPlayerId) {
-        void this.createOfferForPeer(fromPlayerId);
-      }
-    });
+  private resetMeshPeers(): void { for (const peerId of [...this.peers.keys()]) this.disposePeer(peerId); }
 
-    this.socket.on(
-      'webrtc:signal',
-      async (msg: {
-        fromPlayerId: string;
-        targetPlayerId: string;
-        signalType: 'offer' | 'answer' | 'ice';
-        data: unknown;
-      }) => {
-        if (msg.targetPlayerId !== this.playerId) return;
-        await this.handleWebRTCSignal(msg.fromPlayerId, msg.signalType, msg.data);
-      },
-    );
+  private disposePeer(peerId: string): void {
+    const timer = this.reconnectTimers.get(peerId);
+    if (timer !== undefined) window.clearTimeout(timer);
+    this.reconnectTimers.delete(peerId);
+    this.peers.get(peerId)?.close();
+    this.peers.delete(peerId);
+    this.pendingIce.delete(peerId);
+    this.makingOffer.delete(peerId);
+    this.ignoreOffer.delete(peerId);
+    const audio = this.remoteAudios.get(peerId);
+    if (audio) { this.autoplayPending.delete(audio); audio.srcObject = null; audio.remove(); this.remoteAudios.delete(peerId); }
+  }
 
-    this.socket.emit('webrtc:ready');
+  private installAutoplayRetry(): void {
+    if (this.autoplayRetryHandler || typeof document === 'undefined') return;
+    this.autoplayRetryHandler = () => {
+      for (const audio of [...this.autoplayPending]) void audio.play().then(() => this.autoplayPending.delete(audio)).catch(() => {});
+    };
+    document.addEventListener('pointerdown', this.autoplayRetryHandler, { passive: true });
+    document.addEventListener('keydown', this.autoplayRetryHandler, { passive: true });
+  }
+
+  private removeAutoplayRetry(): void {
+    if (!this.autoplayRetryHandler || typeof document === 'undefined') return;
+    document.removeEventListener('pointerdown', this.autoplayRetryHandler);
+    document.removeEventListener('keydown', this.autoplayRetryHandler);
+    this.autoplayRetryHandler = null;
+    this.autoplayPending.clear();
   }
 
   private ensurePeerConnection(peerId: string): RTCPeerConnection {
     const existing = this.peers.get(peerId);
     if (existing) return existing;
-
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.peers.set(peerId, pc);
-
-    if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
-      }
-    }
-
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate && this.socket) {
-        this.socket.emit('webrtc:signal', {
-          targetPlayerId: peerId,
-          signalType: 'ice',
-          data: ev.candidate,
-        });
-      }
-    };
-
+    if (this.localStream) for (const track of this.localStream.getAudioTracks()) pc.addTrack(track, this.localStream);
+    pc.onicecandidate = (ev) => { if (ev.candidate && this.socket) this.socket.emit('webrtc:signal', { targetPlayerId: peerId, signalType: 'ice', data: ev.candidate }); };
+    pc.onnegotiationneeded = () => { void this.createOfferForPeer(peerId); };
     pc.ontrack = (ev) => {
-      const stream = ev.streams[0];
-      if (!stream) return;
+      const stream = ev.streams[0]; if (!stream) return;
       let audio = this.remoteAudios.get(peerId);
-      if (!audio) {
-        audio = document.createElement('audio');
-        audio.autoplay = true;
-        audio.setAttribute('playsinline', 'true');
-        this.remoteAudios.set(peerId, audio);
-        document.body.appendChild(audio);
-      }
-      audio.srcObject = stream;
-      audio.muted = this.status.incomingMuted;
-      audio.volume = this.peerVolumes.get(peerId) ?? 1;
-      void audio.play().catch(() => {});
+      if (!audio) { audio = document.createElement('audio'); audio.autoplay = true; audio.setAttribute('playsinline', 'true'); this.remoteAudios.set(peerId, audio); document.body.appendChild(audio); }
+      audio.srcObject = stream; audio.muted = this.status.incomingMuted; audio.volume = this.peerVolumes.get(peerId) ?? 1;
+      void audio.play().then(() => this.autoplayPending.delete(audio)).catch(() => this.autoplayPending.add(audio));
     };
-
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-        this.peers.delete(peerId);
-      }
-    };
-
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') void this.recoverPeer(peerId); else if (pc.connectionState === 'closed') this.disposePeer(peerId); };
+    pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') void this.recoverPeer(peerId); };
     return pc;
   }
 
   private async createOfferForPeer(peerId: string): Promise<void> {
+    const pc = this.peers.get(peerId) ?? this.ensurePeerConnection(peerId);
+    if (this.makingOffer.get(peerId) || pc.signalingState !== 'stable') return;
+    this.makingOffer.set(peerId, true);
     try {
-      const pc = this.ensurePeerConnection(peerId);
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
-      await pc.setLocalDescription(offer);
-      this.socket?.emit('webrtc:signal', {
-        targetPlayerId: peerId,
-        signalType: 'offer',
-        data: offer,
-      });
-    } catch {
-      // Ignore transient signaling error
-    }
+      const offer = await pc.createOffer({ offerToReceiveAudio: true }); await pc.setLocalDescription(offer);
+      this.socket?.emit('webrtc:signal', { targetPlayerId: peerId, signalType: 'offer', data: offer });
+    } catch { /* transient signaling state */ } finally { this.makingOffer.delete(peerId); }
   }
 
-  private async handleWebRTCSignal(
-    fromPeerId: string,
-    type: 'offer' | 'answer' | 'ice',
-    data: unknown,
-  ): Promise<void> {
+  private async handleWebRTCSignal(fromPeerId: string, type: 'offer' | 'answer' | 'ice', data: unknown): Promise<void> {
     try {
       const pc = this.ensurePeerConnection(fromPeerId);
       if (type === 'offer') {
+        const collision = Boolean(this.makingOffer.get(fromPeerId)) || pc.signalingState !== 'stable';
+        const ignore = this.playerId < fromPeerId && collision;
+        this.ignoreOffer.set(fromPeerId, ignore);
+        if (ignore) return;
+        if (collision) await pc.setLocalDescription({ type: 'rollback' });
         await pc.setRemoteDescription(new RTCSessionDescription(data as RTCSessionDescriptionInit));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        this.socket?.emit('webrtc:signal', {
-          targetPlayerId: fromPeerId,
-          signalType: 'answer',
-          data: answer,
-        });
+        await this.flushPendingIce(fromPeerId, pc);
+        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+        this.socket?.emit('webrtc:signal', { targetPlayerId: fromPeerId, signalType: 'answer', data: answer });
       } else if (type === 'answer') {
-        await pc.setRemoteDescription(new RTCSessionDescription(data as RTCSessionDescriptionInit));
-      } else if (type === 'ice' && data) {
-        await pc.addIceCandidate(new RTCIceCandidate(data as RTCIceCandidateInit));
+        await pc.setRemoteDescription(new RTCSessionDescription(data as RTCSessionDescriptionInit)); await this.flushPendingIce(fromPeerId, pc);
+      } else if (data && !this.ignoreOffer.get(fromPeerId)) {
+        const candidate = data as RTCIceCandidateInit;
+        if (!pc.remoteDescription) { const q = this.pendingIce.get(fromPeerId) ?? []; q.push(candidate); this.pendingIce.set(fromPeerId, q); }
+        else await pc.addIceCandidate(new RTCIceCandidate(candidate));
       }
-    } catch {
-      // Ignore out-of-order ICE candidates
-    }
+    } catch { /* stale signaling is retried by the next ready/reconnect */ }
+  }
+
+  private async flushPendingIce(peerId: string, pc: RTCPeerConnection): Promise<void> {
+    const queued = this.pendingIce.get(peerId); if (!queued?.length) return; this.pendingIce.delete(peerId);
+    for (const candidate of queued) { try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch { /* stale */ } }
+  }
+
+  private async recoverPeer(peerId: string): Promise<void> {
+    if (this.reconnectTimers.has(peerId)) return;
+    const timer = window.setTimeout(() => {
+      this.reconnectTimers.delete(peerId); const pc = this.peers.get(peerId); if (!pc) return;
+      if (pc.connectionState === 'failed' && typeof pc.restartIce === 'function') { pc.restartIce(); void this.createOfferForPeer(peerId); }
+      else { this.disposePeer(peerId); void this.createOfferForPeer(peerId); }
+    }, 250);
+    this.reconnectTimers.set(peerId, timer);
   }
 
   async setMicEnabled(enable: boolean): Promise<boolean> {
@@ -302,6 +344,11 @@ export class VoiceClient {
         }
       }
       if (this.localStream) {
+        for (const pc of this.peers.values()) {
+          for (const sender of pc.getSenders()) {
+            if (sender.track?.kind === 'audio') await sender.replaceTrack(null);
+          }
+        }
         this.localStream.getTracks().forEach((t) => t.stop());
         this.localStream = null;
       }
@@ -349,10 +396,8 @@ export class VoiceClient {
             await audioSender.replaceTrack(track);
           } else if (track) {
             pc.addTrack(track, stream);
-            void this.createOfferForPeer(peerId);
           }
         }
-        this.socket?.emit('webrtc:ready');
       }
 
       this.startVadMonitor(stream, false);
@@ -521,6 +566,9 @@ export class VoiceClient {
       void this.livekitRoom.disconnect();
       this.livekitRoom = null;
     }
+    this.removeMeshSocketHandlers();
+    this.removeAutoplayRetry();
+    this.resetMeshPeers();
     this.peers.forEach((pc) => pc.close());
     this.peers.clear();
     this.remoteAudios.forEach((audio) => {
