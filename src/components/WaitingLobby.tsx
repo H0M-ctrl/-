@@ -51,7 +51,7 @@ export function WaitingLobby({
 
   const isOwner = room.ownerId === currentPlayerId;
   const canStart = room.players.length >= 2;
-  const inviteUrl = `${window.location.origin}/?room=${room.code}`;
+  const inviteUrl = `${window.location.origin}${import.meta.env.BASE_URL}?room=${room.code}`;
 
   const copyText = async (value: string, type: 'code' | 'link') => {
     try {
