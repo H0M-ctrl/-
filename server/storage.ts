@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { QuestionItem } from '../shared/types';
+import type { QuestionItem } from '../shared/types.ts';
 
 interface StoredData {
   customQuestionsByRoom: Record<string, QuestionItem[]>;

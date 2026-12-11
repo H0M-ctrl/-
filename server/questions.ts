@@ -1,4 +1,4 @@
-import type { QuestionCategory, QuestionItem } from '../shared/types';
+import type { QuestionCategory, QuestionItem } from '../shared/types.ts';
 
 type RawPair = [string, string];
 

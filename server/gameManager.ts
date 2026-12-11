@@ -7,7 +7,7 @@ import {
   TWO_PI,
   validatePlayerName,
   validateRoomCode,
-} from '../shared/bottleMath';
+} from '../shared/bottleMath.ts';
 import type {
   AvatarId,
   CreateRoomPayload,
@@ -20,9 +20,9 @@ import type {
   RoomSettings,
   RoomState,
   VoiceMode,
-} from '../shared/types';
-import { ALL_CATEGORIES, BUILTIN_QUESTIONS } from './questions';
-import { loadStore, saveStore } from './storage';
+} from '../shared/types.ts';
+import { ALL_CATEGORIES, BUILTIN_QUESTIONS } from './questions.ts';
+import { loadStore, saveStore } from './storage.ts';
 
 const VALID_AVATARS = new Set<AvatarId>([
   'crown',

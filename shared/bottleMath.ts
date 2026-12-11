@@ -1,4 +1,4 @@
-import type { Player, RoomState } from './types';
+import type { Player, RoomState } from './types.ts';
 
 export const TWO_PI = Math.PI * 2;
 

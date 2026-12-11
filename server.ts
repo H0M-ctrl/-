@@ -4,13 +4,17 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { Server as SocketIOServer } from 'socket.io';
-import { GameManager } from './server/gameManager';
-import { createLiveKitParticipantToken, isLiveKitConfigured } from './server/livekit';
-import { canPlayerSpeak, normalizeRoomCode } from './shared/bottleMath';
-import type { CreateRoomPayload, JoinRoomPayload, QuestionCategory, RoomSettings, VoiceMode } from './shared/types';
+import { GameManager } from './server/gameManager.ts';
+import { createLiveKitParticipantToken, isLiveKitConfigured } from './server/livekit.ts';
+import { canPlayerSpeak, normalizeRoomCode } from './shared/bottleMath.ts';
+import type { CreateRoomPayload, JoinRoomPayload, QuestionCategory, RoomSettings, VoiceMode } from './shared/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const DIST_INDEX = path.resolve(process.cwd(), 'dist', 'index.html');
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.K_SERVICE) ||
+  (process.env.npm_lifecycle_event === 'start' && fs.existsSync(DIST_INDEX));
 
 // Simple sliding-window rate limiter per IP / socket
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
