@@ -7,6 +7,8 @@
     --font-arabic: "Cairo", "Outfit", system-ui, -apple-system, sans-serif;
     --font-latin: "Outfit", "Cairo", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   html,
@@ -36,6 +38,152 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep the bottom dock usable when the viewport is short or the question is long. */
+.game-bottom-dock {
+  min-height: 0;
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.question-panel {
+  min-width: 0;
+}
+
+.question-text {
+  max-height: min(30dvh, 12rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 0.35rem;
+  scrollbar-gutter: stable;
+}
+
+.question-actions > button {
+  min-width: min(10rem, 100%);
+}
+
+/* Keep interaction feedback quick and composited without animating the question itself. */
+button,
+[role="button"] {
+  touch-action: manipulation;
+  transition:
+    transform 160ms var(--motion-ease-out),
+    box-shadow 160ms var(--motion-ease-out),
+    background-color 160ms var(--motion-ease-in-out),
+    border-color 160ms var(--motion-ease-in-out),
+    color 160ms var(--motion-ease-in-out),
+    opacity 160ms var(--motion-ease-in-out);
+}
+
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid rgb(167 139 250 / 0.9);
+  outline-offset: 3px;
+}
+
+button:active:not(:disabled),
+[role="button"]:active {
+  transform: scale(0.98);
+}
+
+.game-bottom-dock {
+  animation: dock-enter 360ms var(--motion-ease-out) both;
+}
+
+.question-actions > button {
+  animation: action-enter 300ms var(--motion-ease-out) both;
+}
+
+.question-actions > button:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.question-actions > button:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.question-actions > button:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+@keyframes dock-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes action-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled),
+  [role="button"]:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 480px) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 4rem);
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .question-text {
+    max-height: min(27dvh, 9rem);
+  }
+
+  .question-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .question-actions > button {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+
+  .voice-controls {
+    align-items: stretch;
+  }
+}
+
+@media (max-height: 600px) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 3.5rem);
+  }
+
+  .question-text {
+    max-height: 7rem;
+  }
+}
+
+@media (max-width: 480px) and (orientation: landscape) {
+  .game-bottom-dock {
+    max-height: calc(100dvh - 2.75rem);
+    padding-top: 0.25rem;
+  }
+
+  .question-text {
+    max-height: 5.5rem;
+  }
+}
+
 /* Custom thin dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -58,5 +206,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
